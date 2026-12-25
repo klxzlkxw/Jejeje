@@ -31,12 +31,6 @@
     width:min(92vw, 420px, 50vh); aspect-ratio:2/3 }
   #marcador { font-size:1.15rem; text-align:center; max-width:92vw }
 </style>
-<script type="importmap">
-{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-} }
-</script>
 </head>
 <body>
 <header>
@@ -61,276 +55,293 @@
 </div>
 
 <script type="module">
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-
 const $ = id => document.getElementById(id);
 const azar = (a, b) => a + Math.random() * (b - a);
 
-const escena = new THREE.Scene();
-escena.background = new THREE.Color(0x0b1526);
-escena.fog = new THREE.Fog(0x0b1526, 18, 40);
+const fondo = document.createElement('canvas');
+document.body.prepend(fondo);
+const c = fondo.getContext('2d');
+let ancho, alto, escala, dx, dy;
 
-const camara = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, .1, 100);
-camara.position.set(0, 5, innerWidth < innerHeight ? 19 : 14);
-
-const render = new THREE.WebGLRenderer({ antialias: true });
-render.setPixelRatio(Math.min(devicePixelRatio, 2));
-render.setSize(innerWidth, innerHeight);
-render.shadowMap.enabled = true;
-render.toneMapping = THREE.ACESFilmicToneMapping;
-document.body.prepend(render.domElement);
-
-const controles = new OrbitControls(camara, render.domElement);
-controles.target.set(0, 3, 0);
-controles.enableDamping = true;
-controles.enablePan = false;
-controles.minDistance = 7;
-controles.maxDistance = 24;
-controles.maxPolarAngle = Math.PI / 2 - .03;
-
-escena.add(new THREE.HemisphereLight(0x9bb8e8, 0x2a1d14, .9));
-const luna = new THREE.DirectionalLight(0xffe2bd, 1.6);
-luna.position.set(6, 12, 8);
-luna.castShadow = true;
-Object.assign(luna.shadow.camera, { left: -8, right: 8, top: 10, bottom: -8 });
-luna.shadow.mapSize.set(1024, 1024);
-escena.add(luna);
-for (const [x, y, z] of [[0, 3, 2.8], [-2.5, 2, -1], [2.5, 4, -1]]) {
-  const luz = new THREE.PointLight(0xffb45e, 8, 9);
-  luz.position.set(x, y, z);
-  escena.add(luz);
+function ajustar() {
+  const dpr = Math.min(devicePixelRatio, 2);
+  ancho = innerWidth;
+  alto = innerHeight;
+  fondo.width = ancho * dpr;
+  fondo.height = alto * dpr;
+  fondo.style.width = ancho + 'px';
+  fondo.style.height = alto + 'px';
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  escala = Math.min(ancho / 560, alto / 780);
+  dx = ancho / 2 - 300 * escala;
+  dy = alto - 710 * escala;
 }
-
-const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .7, ...extra });
-
-function malla(geo, material, padre = escena) {
-  const m = new THREE.Mesh(geo, material);
-  m.castShadow = m.receiveShadow = true;
-  padre.add(m);
-  return m;
-}
-
-function textura() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d');
-  const d = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  d.addColorStop(0, '#fff');
-  d.addColorStop(.3, '#fff8');
-  d.addColorStop(1, '#fff0');
-  g.fillStyle = d;
-  g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
-}
-const punto = textura();
-
-function halo(color, tam, padre = escena) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: punto, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
-  }));
-  s.scale.setScalar(tam);
-  padre.add(s);
-  return s;
-}
-
-const suelo = malla(new THREE.CircleGeometry(30, 64), mat(0xb8c6da, { roughness: 1 }));
-suelo.rotation.x = -Math.PI / 2;
-
-malla(new THREE.CylinderGeometry(.32, .45, 1.4, 12), mat(0x4a2f1d)).position.y = .7;
-
-const arbol = new THREE.Group();
-escena.add(arbol);
-const bolas = [];
-const radioEn = y => 2.9 * (1 - (y - 1) / 5.6);
-
-const ramas = 2600;
-const hojas = new THREE.InstancedMesh(new THREE.ConeGeometry(.13, .75, 5), mat(0xffffff, { roughness: .9 }), ramas);
-const molde = new THREE.Object3D();
-const eje = new THREE.Vector3(0, 1, 0);
-const tono = new THREE.Color();
-for (let i = 0; i < ramas; i++) {
-  const y = 1 + 5.5 * (1 - Math.sqrt(Math.random()));
-  const a = Math.random() * Math.PI * 2;
-  const piso = 1 - ((y * 1.5) % 1) * .25;
-  const r = radioEn(y) * piso * azar(.55, 1);
-  molde.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
-  molde.quaternion.setFromUnitVectors(eje, new THREE.Vector3(Math.cos(a), azar(-.35, .35), Math.sin(a)).normalize());
-  molde.scale.setScalar(azar(.7, 1.2));
-  molde.updateMatrix();
-  hojas.setMatrixAt(i, molde.matrix);
-  hojas.setColorAt(i, tono.setHSL(azar(.37, .41), azar(.4, .55), azar(.12, .24)));
-}
-hojas.castShadow = hojas.receiveShadow = true;
-arbol.add(hojas);
-malla(new THREE.ConeGeometry(1.8, 5, 24), mat(0x0f2a1c), arbol).position.y = 3.7;
-
-const colores = [0x8e1f2f, 0xc9a24b, 0xd8dde6, 0x274c77];
-const bola = new THREE.SphereGeometry(.17, 24, 16);
-for (let i = 0; i < 46; i++) {
-  const y = 1.3 + 4.5 * i / 46, a = i * 2.4;
-  const r = radioEn(y) + .1;
-  const b = malla(bola, mat(colores[i % 4], { metalness: .65, roughness: .25, emissive: colores[i % 4], emissiveIntensity: .18 }), arbol);
-  b.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
-  bolas.push(b);
-}
-
-const luces = [];
-const foco = new THREE.SphereGeometry(.045, 8, 8);
-for (let i = 0; i < 160; i++) {
-  const t = i / 160, y = 1.15 + t * 5.1, a = t * Math.PI * 14;
-  const r = radioEn(y) + .17;
-  const color = i % 7 ? 0xffd08a : 0xff8a6a;
-  const l = malla(foco, new THREE.MeshBasicMaterial({ color }), arbol);
-  l.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
-  luces.push({ brillo: halo(color, .4, l), fase: azar(0, 7), vel: azar(1.5, 3.5) });
-}
-
-const forma = new THREE.Shape();
-for (let i = 0; i < 10; i++) {
-  const a = i * Math.PI / 5 + Math.PI / 2, r = i % 2 ? .2 : .48;
-  forma[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
-}
-const estrella = malla(
-  new THREE.ExtrudeGeometry(forma, { depth: .1, bevelSize: .03, bevelThickness: .03 }),
-  mat(0xffd36b, { emissive: 0xffb02e, emissiveIntensity: .9, metalness: .4 }),
-  arbol
-);
-estrella.position.y = 6.85;
-const aura = halo(0xffc766, 2.2, arbol);
-aura.position.y = 6.85;
-const estelas = Array.from({ length: 40 }, () => halo(0xffe7b0, .2, arbol));
+addEventListener('resize', ajustar);
+ajustar();
 
 const cartas = [
   `Jeje, esto es una excusa para decirte:
 Feliz Navidad, mi bella y hermosa novia, quiero que sepas que te amo mucho y que estoy superfeliz de poder tenerte otro año más en mi laif. Mucho mejor aún, ya que somos novios.`,
   `Honestamente, se me hace mal no poder regalarte algo increíble, pero quiero que sepas que eres superincreíble, que de nuevo te amo demasiado y espero que la pases superbien con tu familia o nomás que la pases bien, okei?`
 ];
-const interactivos = [];
+const sobres = [240, 360].map((x, carta) => ({ x, y: 548, carta, apertura: 0, abierto: false }));
+const copos = Array.from({ length: 220 }, () => ({ x: Math.random(), y: Math.random(), r: azar(1, 3.2), v: azar(.02, .07) }));
+let encima = null;
 
-function regalo(x, z, w, h, color, liston, giro) {
-  const g = new THREE.Group();
-  g.position.set(x, 0, z);
-  g.rotation.y = giro;
-  escena.add(g);
-  const papel = mat(color, { roughness: .5 });
-  const cinta = mat(liston, { roughness: .35, metalness: .4 });
-  malla(new THREE.BoxGeometry(w, h, w), papel, g).position.y = h / 2;
-  malla(new THREE.BoxGeometry(w * .16, h, w + .02), cinta, g).position.y = h / 2;
-  malla(new THREE.BoxGeometry(w + .02, h, w * .16), cinta, g).position.y = h / 2;
-  malla(new THREE.BoxGeometry(w * 1.08, .16, w * 1.08), papel, g).position.y = h;
-  for (const lado of [-1, 1]) {
-    const mono = malla(new THREE.TorusGeometry(w * .14, .045, 8, 20), cinta, g);
-    mono.position.set(lado * w * .12, h + .2, 0);
-    mono.rotation.y = lado * .4;
+function bola(x, y, r, color, brillo = 0) {
+  c.shadowColor = color;
+  c.shadowBlur = brillo;
+  c.fillStyle = color;
+  c.beginPath();
+  c.arc(x, y, r, 0, 7);
+  c.fill();
+  c.shadowBlur = 0;
+}
+
+function rect(color, x, y, w, h, r = 3) {
+  c.fillStyle = color;
+  c.beginPath();
+  c.roundRect(x, y, w, h, r);
+  c.fill();
+}
+
+function figura(color, puntos) {
+  c.fillStyle = color;
+  c.beginPath();
+  puntos.forEach(([x, y]) => c.lineTo(x, y));
+  c.fill();
+}
+
+function cartel(t) {
+  const mensaje = 'Ponte moño que te abrire como regalo amor 😳';
+  c.font = '700 32px Caveat, cursive';
+  const largo = c.measureText(mensaje).width + 40;
+  const fin = 15, inicio = fin - largo;
+  const onda = x => Math.sin(x / 70 + t * 6) * 5;
+
+  c.strokeStyle = '#e8c670';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(60, 12);
+  c.lineTo(fin, -22 + onda(fin));
+  c.moveTo(60, 12);
+  c.lineTo(fin, 32 + onda(fin));
+  c.stroke();
+
+  const borde = [];
+  for (let x = inicio; x <= fin; x += 10) borde.push([x, -22 + onda(x)]);
+  for (let x = fin; x >= inicio; x -= 10) borde.push([x, 32 + onda(x)]);
+  borde.push([inicio + 18, 5 + onda(inicio)]);
+  figura('#f6ecd6', borde);
+
+  c.fillStyle = '#8e1f2f';
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  let x = inicio + 24;
+  for (const letra of mensaje) {
+    c.fillText(letra, x, 6 + onda(x));
+    x += c.measureText(letra).width;
   }
+  c.textBaseline = 'alphabetic';
 }
 
-regalo(-2.6, 2.4, 1, .8, 0x8e1f2f, 0xe8c670, .35);
-regalo(-3.2, .6, 1.2, .7, 0x274c77, 0xd8dde6, .8);
-regalo(3.1, 1.4, 1.1, 1, 0x2f5d46, 0xc9a24b, -.6);
-regalo(-2.4, -2.1, .9, 1.1, 0xb5793a, 0x3d2a20, .5);
+function arbol(t) {
+  rect('#5a3720', 278, 520, 44, 110);
+  for (let n = 0; n < 5; n++) {
+    const base = 545 - n * 82, medio = 215 - n * 33, pico = base - 150 + n * 6;
+    const m = Math.sin(t * 1.4 + n * .6) * (3 + n * 1.5);
+    const g = c.createLinearGradient(300 - medio, 0, 300 + medio, 0);
+    g.addColorStop(0, '#123524');
+    g.addColorStop(.5, '#2f7048');
+    g.addColorStop(1, '#0f2c1f');
+    c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(300 + m, pico);
+    c.quadraticCurveTo(300 + medio * .35, base - 50, 300 + medio + m, base);
+    for (let k = 1; k <= 6; k++) {
+      const x = 300 + medio - k * medio / 3;
+      c.quadraticCurveTo(x + medio / 6 + m, base + 26, x + m, base);
+    }
+    c.quadraticCurveTo(300 - medio * .35, base - 50, 300 + m, pico);
+    c.fill();
 
-const madera = mat(0x6b4226, { roughness: .55 });
-malla(new THREE.BoxGeometry(2.4, .12, 1.1), madera).position.set(0, 1, 3.6);
-for (const x of [-1.05, 1.05]) {
-  for (const z of [3.2, 4]) {
-    malla(new THREE.CylinderGeometry(.07, .05, .95, 10), madera).position.set(x, .48, z);
-  }
-}
-
-function sobre(x, carta) {
-  const g = new THREE.Group();
-  g.position.set(x, 1.42, 3.65);
-  g.rotation.x = -.45;
-  escena.add(g);
-  const papel = mat(0xf6ecd6, { emissive: 0xffd58a, emissiveIntensity: .3 });
-  const hoja = malla(new THREE.BoxGeometry(.78, .5, .02), mat(0xffffff, { emissive: 0x555047 }), g);
-  hoja.position.z = -.02;
-  malla(new THREE.BoxGeometry(.9, .6, .04), papel, g);
-  const solapa = new THREE.Group();
-  solapa.position.set(0, .3, .035);
-  g.add(solapa);
-  const pico = new THREE.Shape().moveTo(-.45, 0).lineTo(.45, 0).lineTo(0, -.34);
-  malla(new THREE.ShapeGeometry(pico), mat(0xe6d3ac, { side: THREE.DoubleSide }), solapa);
-  const sello = malla(new THREE.SphereGeometry(.08, 16, 12), mat(0xa11f33, { roughness: .3 }), solapa);
-  sello.position.set(0, -.3, .01);
-  sello.scale.z = .5;
-  const brillo = halo(0xffc46b, 1.9, g);
-  brillo.position.z = -.1;
-  const chispas = Array.from({ length: 7 }, () => halo(0xfff0c2, .15, g));
-  const item = { g, hoja, solapa, papel, brillo, chispas, carta, apertura: 0, abierto: false };
-  g.userData.item = item;
-  interactivos.push(item);
-}
-
-sobre(-.57, 0);
-sobre(.57, 1);
-
-const via = 4.7;
-for (const r of [via - .18, via + .18]) {
-  const riel = malla(new THREE.TorusGeometry(r, .03, 6, 90), mat(0x6b7280, { metalness: .8, roughness: .3 }));
-  riel.rotation.x = Math.PI / 2;
-  riel.position.y = .04;
-}
-
-const vagones = [0x8e1f2f, 0x2f5d46, 0x274c77, 0xc9a24b].map((color, n) => {
-  const v = new THREE.Group();
-  escena.add(v);
-  malla(new THREE.BoxGeometry(.45, .3, .7), mat(color), v).position.y = .32;
-  for (const x of [-.2, .2]) {
-    for (const z of [-.22, .22]) {
-      const rueda = malla(new THREE.CylinderGeometry(.11, .11, .07, 14), mat(0x1b1b1f), v);
-      rueda.rotation.z = Math.PI / 2;
-      rueda.position.set(x, .15, z);
+    for (let k = 0; k <= 10; k++) {
+      const u = k / 10 * 2 - 1;
+      const x = 300 + u * medio * .8 + m, y = base - 14 - u * u * 12 + (1 - u * u) * 10;
+      const on = .5 + .5 * Math.sin(t * 4 - k * .7 - n);
+      bola(x, y, 3 + on * 1.5, k % 3 ? '#ffd58a' : '#ff8a6a', 6 + on * 14);
+    }
+    for (let k = -1; k <= 1; k++) {
+      if (n > 3 && k) continue;
+      const x = 300 + k * medio * .48 + (n % 2) * 14 + m + Math.sin(t * 2.4 + n + k) * 3;
+      const y = base - 45 + Math.abs(k) * 8;
+      bola(x, y, 11, ['#b3283c', '#d9ae52', '#dfe5ee', '#3d6a9e'][(n + k + 4) % 4], 5);
+      bola(x - 4, y - 4, 3, '#fff9');
     }
   }
-  if (n === 0) {
-    malla(new THREE.BoxGeometry(.45, .35, .28), mat(color), v).position.set(0, .64, -.2);
-    malla(new THREE.CylinderGeometry(.1, .07, .3, 12), mat(0x1b1b1f), v).position.set(0, .6, .2);
-    halo(0xffd08a, .7, v).position.set(0, .35, .4);
-  }
-  return v;
-});
-
-const humo = Array.from({ length: 8 }, () => halo(0xcfd8e6, .3));
-let reinicioHumo = 0;
-
-const copos = 1800;
-const pos = new Float32Array(copos * 3);
-for (let i = 0; i < copos; i++) pos.set([azar(-18, 18), azar(0, 18), azar(-18, 18)], i * 3);
-const nieveGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3));
-escena.add(new THREE.Points(nieveGeo, new THREE.PointsMaterial({
-  map: punto, size: .14, transparent: true, opacity: .85, depthWrite: false
-})));
-
-const rayo = new THREE.Raycaster();
-const raton = new THREE.Vector2();
-let encima = null, inicio = null;
-
-function buscar(e) {
-  raton.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-  rayo.setFromCamera(raton, camara);
-  const hit = rayo.intersectObjects(interactivos.map(i => i.g), true).find(h => h.object.isMesh);
-  let o = hit?.object;
-  while (o && !o.userData.item) o = o.parent;
-  return o?.userData.item ?? null;
+  const m = Math.sin(t * 1.4 + 2.4) * 9;
+  const pulso = 1 + Math.sin(t * 3) * .12;
+  c.shadowColor = '#ffc14d';
+  c.shadowBlur = 35 * pulso;
+  figura('#ffd86b', Array.from({ length: 10 }, (_, k) => {
+    const a = k * Math.PI / 5 + Math.sin(t) * .25 - Math.PI / 2;
+    const r = (k % 2 ? 13 : 31) * pulso;
+    return [300 + m + Math.cos(a) * r, 67 + Math.sin(a) * r];
+  }));
+  c.shadowBlur = 0;
 }
 
-const lienzo3d = render.domElement;
-lienzo3d.addEventListener('pointermove', e => {
+function regalo(x, w, h, color, liston, t) {
+  const salto = Math.max(0, Math.sin(t * 2 + x)) ** 8 * 14;
+  const y = 635 - h - salto;
+  rect(color, x - w / 2, y, w, h);
+  rect(liston, x - 5, y, 10, h);
+  rect(color, x - w / 2 - 4, y - 8, w + 8, 14);
+  rect(liston, x - 6, y - 8, 12, 14);
+  for (const lado of [-1, 1]) {
+    c.strokeStyle = liston;
+    c.lineWidth = 5;
+    c.beginPath();
+    c.ellipse(x + lado * 10, y - 14, 10, 6, lado * -.4, 0, 7);
+    c.stroke();
+  }
+}
+
+function papa(x, t) {
+  const salto = Math.max(0, Math.sin(t * 2 + x)) ** 8 * 14;
+  const y = 535 - salto * 1.8;
+  const saludo = Math.sin(t * 7) * 8;
+  c.lineCap = 'round';
+  c.strokeStyle = '#a8743f';
+  c.lineWidth = 5;
+  c.beginPath();
+  c.moveTo(x - 20, y + 5);
+  c.lineTo(x - 34, y + 18);
+  c.moveTo(x + 20, y + 5);
+  c.lineTo(x + 36, y - 12 + saludo);
+  c.moveTo(x - 9, y + 26);
+  c.lineTo(x - 11, y + 36);
+  c.moveTo(x + 9, y + 26);
+  c.lineTo(x + 11, y + 36);
+  c.stroke();
+  bola(x - 34, y + 18, 6, '#2f7048');
+  bola(x + 36, y - 12 + saludo, 6, '#2f7048');
+
+  c.fillStyle = '#d3a15f';
+  c.beginPath();
+  c.ellipse(x, y, 23, 31, Math.sin(t * 3) * .1, 0, 7);
+  c.fill();
+  bola(x - 12, y - 17, 2, '#a8743f');
+  bola(x + 13, y + 19, 2.5, '#a8743f');
+
+  c.strokeStyle = '#3d6a9e';
+  c.beginPath();
+  c.arc(x, y - 10, 24, Math.PI, 0);
+  c.stroke();
+  bola(x - 23, y - 9, 8, '#6fa3d6');
+  bola(x + 23, y - 9, 8, '#6fa3d6');
+  const ojo = t % 4 < .15 ? .5 : 3;
+  bola(x - 8, y - 9, ojo, '#2a1a12');
+  bola(x + 8, y - 9, ojo, '#2a1a12');
+  c.strokeStyle = '#2a1a12';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.arc(x, y - 2, 7, .2, Math.PI - .2);
+  c.stroke();
+  rect('#b3283c', x - 20, y + 9, 40, 8, 4);
+  rect('#b3283c', x + 8, y + 12, 8, 18 + Math.sin(t * 5) * 2, 3);
+  c.lineCap = 'butt';
+}
+
+function mesa(t, dt) {
+  rect('#8a5a34', 160, 578, 280, 16, 5);
+  rect('#5f3c22', 178, 594, 14, 42);
+  rect('#5f3c22', 408, 594, 14, 42);
+  for (const s of sobres) {
+    s.apertura += ((s.abierto ? 1 : 0) - s.apertura) * Math.min(1, dt * 7);
+    const activo = s === encima;
+    c.save();
+    c.translate(s.x, s.y + Math.sin(t * 2.5 + s.carta * 2) * 5 - (activo ? 8 : 0));
+    c.rotate(Math.sin(t * 2 + s.carta * 3) * .07);
+    c.scale(activo ? 1.18 : 1, activo ? 1.18 : 1);
+    c.shadowColor = '#ffc65c';
+    c.shadowBlur = 25 + Math.sin(t * 4) * 12;
+    rect('#f6ecd6', -44, -28, 88, 56, 5);
+    c.shadowBlur = 0;
+    if (s.apertura > .05) rect('#fffdf6', -36, -22 - s.apertura * 40, 72, 44);
+    rect('#f6ecd6', -44, -6, 88, 34, 5);
+    const pico = -28 + 34 * (1 - 2 * s.apertura);
+    figura('#e3cda2', [[-44, -28], [44, -28], [0, pico]]);
+    bola(0, pico, 8, '#a11f33');
+    for (let n = 0; n < 4; n++) {
+      const a = t * 1.5 + n * 1.6;
+      bola(Math.cos(a) * 58, Math.sin(a) * 38, 1.5 + Math.abs(Math.sin(t * 4 + n)) * 2, '#fff0c2', 10);
+    }
+    c.restore();
+  }
+}
+
+function gatita(x, y, t) {
+  const cabeza = y - 20 + Math.sin(t * 5) * 2;
+  c.strokeStyle = '#e8954a';
+  c.lineWidth = 6;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(x - 12, y - 2);
+  c.quadraticCurveTo(x - 30, y - 8, x - 24 + Math.sin(t * 4) * 6, y - 28);
+  c.stroke();
+  rect('#fdf6ee', x - 13, y - 14, 26, 16, 8);
+  figura('#e8954a', [[x - 15, cabeza - 4], [x - 14, cabeza - 23], [x - 2, cabeza - 12]]);
+  figura('#3f302b', [[x + 15, cabeza - 4], [x + 14, cabeza - 23], [x + 2, cabeza - 12]]);
+  bola(x, cabeza, 16, '#fdf6ee');
+  figura('#b3283c', [[x - 9, cabeza - 13], [x + 9, cabeza - 13], [x + 10, cabeza - 32]]);
+  rect('#fff', x - 11, cabeza - 15, 22, 5);
+  bola(x + 10, cabeza - 32, 4, '#fff');
+  const ojo = t % 3 < .15 ? 1 : 5;
+  rect('#24303f', x - 8, cabeza - 3, 4, ojo, 2);
+  rect('#24303f', x + 4, cabeza - 3, 4, ojo, 2);
+  bola(x, cabeza + 5, 2, '#e06c7f');
+  bola(x - 11, cabeza + 5, 3, '#f5a9a9');
+  bola(x + 11, cabeza + 5, 3, '#f5a9a9');
+  rect('#2f7048', x - 11, cabeza + 13, 22, 5);
+  c.lineCap = 'butt';
+}
+
+function tren(t) {
+  const x = (t * 70) % 900 - 100;
+  ['#b3283c', '#2f7048', '#3d6a9e', '#d9ae52'].forEach((color, n) => {
+    const v = x - n * 62, y = 672 + Math.sin(t * 14 + n) * 1.5;
+    rect(color, v, y, 52, 24);
+    if (!n) {
+      rect(color, v, y - 20, 24, 22);
+      rect('#1b1b1f', v + 34, y - 16, 10, 18);
+      for (let k = 0; k < 4; k++) {
+        const e = (t * 1.2 + k / 4) % 1;
+        bola(v + 39 - e * 45, y - 20 - e * 35, 4 + e * 9, `rgba(215,225,240,${.6 - e * .6})`);
+      }
+    }
+    if (n === 2) gatita(v + 26, y, t);
+    bola(v + 12, y + 26, 7, '#15161c');
+    bola(v + 40, y + 26, 7, '#15161c');
+  });
+}
+
+function buscar(e) {
+  const x = (e.clientX - dx) / escala, y = (e.clientY - dy) / escala;
+  return sobres.find(s => Math.abs(x - s.x) < 55 && Math.abs(y - s.y) < 42);
+}
+
+fondo.addEventListener('pointermove', e => {
   encima = buscar(e);
-  lienzo3d.style.cursor = encima ? 'pointer' : 'grab';
+  fondo.style.cursor = encima ? 'pointer' : 'default';
 });
-lienzo3d.addEventListener('pointerdown', e => inicio = [e.clientX, e.clientY]);
-lienzo3d.addEventListener('pointerup', e => {
-  if (!inicio || Math.hypot(e.clientX - inicio[0], e.clientY - inicio[1]) > 6) return;
-  const item = buscar(e);
-  if (!item || item.abierto) return;
-  item.abierto = true;
+fondo.addEventListener('pointerdown', e => {
+  const s = buscar(e);
+  if (!s || s.abierto) return;
+  s.abierto = true;
   setTimeout(() => {
-    $('titulo').textContent = `Cartita ${item.carta + 1}`;
-    $('texto').textContent = cartas[item.carta];
+    $('titulo').textContent = `Cartita ${s.carta + 1}`;
+    $('texto').textContent = cartas[s.carta];
     $('modal').classList.add('abierta');
     $('cerrar').focus();
   }, 600);
@@ -338,11 +349,11 @@ lienzo3d.addEventListener('pointerup', e => {
 
 function cerrarCarta() {
   $('modal').classList.remove('abierta');
-  interactivos.forEach(i => i.abierto = false);
+  sobres.forEach(s => s.abierto = false);
 }
 $('cerrar').onclick = cerrarCarta;
 
-const ctx = $('lienzo').getContext('2d');
+let ctx = $('lienzo').getContext('2d');
 let partida = null;
 const teclas = {};
 let record = 0;
@@ -520,80 +531,60 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') { cerrarCarta(); salirJuego(); }
 });
 addEventListener('keyup', e => teclas[e.key] = false);
-addEventListener('resize', () => {
-  camara.aspect = innerWidth / innerHeight;
-  camara.updateProjectionMatrix();
-  render.setSize(innerWidth, innerHeight);
-});
 
-const reloj = new THREE.Clock();
-render.setAnimationLoop(() => {
+let antes = 0;
+let vuelo = -150;
+function animar(ahora) {
+  requestAnimationFrame(animar);
   if (partida) return;
-  const dt = Math.min(reloj.getDelta(), .05), t = reloj.elapsedTime;
+  const t = ahora / 1000, dt = Math.min(t - antes, .05);
+  antes = t;
 
-  for (const l of luces) l.brillo.material.opacity = .35 + .65 * Math.abs(Math.sin(t * l.vel + l.fase));
-  for (const l of luces) l.brillo.scale.setScalar(.3 + .2 * Math.abs(Math.sin(t * 2 + l.fase)));
-  estrella.rotation.y = t * .5;
-
-  for (let i = 0; i < copos; i++) {
-    pos[i * 3] += Math.sin(t + i) * .003;
-    pos[i * 3 + 1] -= dt * (.5 + (i % 5) * .15);
-    if (pos[i * 3 + 1] < 0) pos[i * 3 + 1] = 18;
+  const cielo = c.createLinearGradient(0, 0, 0, alto);
+  cielo.addColorStop(0, '#081122');
+  cielo.addColorStop(1, '#263f66');
+  c.fillStyle = cielo;
+  c.fillRect(0, 0, ancho, alto);
+  for (let n = 0; n < 60; n++) {
+    bola((n * 137) % ancho, (n * 89) % (alto * .6), .6 + Math.abs(Math.sin(t + n)), '#fff8');
   }
-  nieveGeo.attributes.position.needsUpdate = true;
+  bola(ancho * .85, alto * .18, 30, '#f6ecd6', 40);
 
-  for (const i of interactivos) {
-    const activo = i === encima;
-    i.apertura += ((i.abierto ? 1 : 0) - i.apertura) * .08;
-    i.solapa.rotation.x = -i.apertura * 2.6;
-    i.hoja.position.y = i.apertura * .45;
-    i.g.position.y = 1.42 + Math.sin(t * 2.5 + i.carta * 2) * .06 + (activo ? .15 : 0);
-    i.g.rotation.z = Math.sin(t * 2 + i.carta * 3) * .06;
-    i.g.scale.setScalar(THREE.MathUtils.lerp(i.g.scale.x, activo ? 1.18 : 1, .15));
-    i.brillo.material.opacity = (activo ? .8 : .5) + Math.sin(t * 3) * .2;
-    i.papel.emissiveIntensity = activo ? .55 : .3;
-    i.chispas.forEach((c, n) => {
-      const a = t * 1.5 + n * .9;
-      c.position.set(Math.cos(a) * .6, Math.sin(a) * .42, .1);
-      c.scale.setScalar(.05 + Math.abs(Math.sin(t * 4 + n)) * .17);
-    });
-  }
+  c.save();
+  c.translate(dx, dy);
+  c.scale(escala, escala);
+  bola(0, 900, 330, '#8fa6c8');
+  bola(620, 930, 340, '#8fa6c8');
+  rect('#c3d2e8', -1500, 630, 3600, 900, 0);
+  arbol(t);
+  regalo(95, 74, 56, '#a8293c', '#e8c670', t);
+  regalo(150, 46, 40, '#6b4a7a', '#e9e0cc', t);
+  regalo(470, 66, 74, '#2f5d8a', '#dfe5ee', t);
+  regalo(528, 48, 46, '#b5793a', '#3d2a20', t);
+  papa(95, t);
+  mesa(t, dt);
+  tren(t);
+  c.restore();
 
-  arbol.rotation.z = Math.sin(t * 1.1) * .018;
-  arbol.rotation.y = Math.sin(t * .4) * .12;
-  bolas.forEach((b, n) => b.scale.setScalar(1 + Math.max(0, Math.sin(t * 3 - n * .4)) * .25));
-  aura.scale.setScalar(2.2 + Math.sin(t * 3) * .6);
-  estelas.forEach((e, n) => {
-    const k = (t * .12 + n * .004) % 1;
-    const y = 1.1 + k * 5.6, a = k * 25, r = Math.max(.1, radioEn(y) + .45);
-    e.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
-    e.scale.setScalar(.04 + n * .008);
-  });
-
-  vagones.forEach((v, n) => {
-    const a = t * .45 - n * .19;
-    v.position.set(Math.sin(a) * via, 0, Math.cos(a) * via);
-    v.rotation.y = a + Math.PI / 2;
-  });
-
-  reinicioHumo += dt;
-  if (reinicioHumo > .25) {
-    reinicioHumo = 0;
-    const nube = humo.shift();
-    nube.position.copy(vagones[0].position).y = .9;
-    nube.userData.edad = 0;
-    humo.push(nube);
-  }
-  for (const nube of humo) {
-    const edad = nube.userData.edad = (nube.userData.edad ?? 2) + dt;
-    nube.position.y += dt * .5;
-    nube.scale.setScalar(.25 + edad * .4);
-    nube.material.opacity = Math.max(0, .5 - edad * .25);
+  vuelo += dt * 75;
+  if (vuelo < ancho + 500) {
+    const lienzoJuego = ctx;
+    ctx = c;
+    c.save();
+    c.translate(vuelo, alto * .18 + Math.sin(t * 2) * 12);
+    c.scale(.6, .6);
+    cartel(t);
+    santa(0, t);
+    c.restore();
+    ctx = lienzoJuego;
   }
 
-  controles.update();
-  render.render(escena, camara);
-});
+  for (const k of copos) {
+    k.y = (k.y + k.v * dt) % 1;
+    bola(k.x * ancho + Math.sin(t + k.r * 9) * 12, k.y * alto, k.r, '#fffc');
+  }
+}
+requestAnimationFrame(animar);
 </script>
 </body>
 </html>
